@@ -10,21 +10,20 @@ if [ -z "$SRC_DIR" ]; then
     exit 1
 fi
 
-# 1. Ищем родной шаблон для S1010 (Smart Box Flash) в исходниках padavan-ng
-S1010_TPL=$(find "$SRC_DIR/configs/templates" -iname "*1010*" -o -iname "*flash*" -o -iname "*sercomm*" | head -n 1)
-S1010_BOARD=$(find "$SRC_DIR/configs/boards" -maxdepth 3 -type d \( -iname "*1010*" -o -iname "*flash*" -o -iname "*sercomm*" \) | head -n 1)
+echo "Доступные шаблоны Sercomm в прошивке:"
+ls -la "$SRC_DIR/configs/templates/sercomm/" || true
 
-echo "Найден шаблон: $S1010_TPL"
-echo "Найдена папка платы: $S1010_BOARD"
+# 1. Ищем родной шаблон для Smart Box Flash / RT-S1010 в папке sercomm
+S1010_TPL=$(find "$SRC_DIR/configs/templates" -type f \( -iname "*flash*" -o -iname "*1010*" \) | head -n 1)
 
 if [ -n "$S1010_TPL" ]; then
-    # Берем родной базовый конфиг платы S1010 и дописываем в конец наши переопределения из configs.build/RT-S1010.config
+    echo "Успешно выбран шаблон: $S1010_TPL"
     cp -f "$S1010_TPL" /tmp/base_s1010.config
     cat "$GITHUB_WORKSPACE/configs.build/RT-S1010.config" >> /tmp/base_s1010.config
     cp -f /tmp/base_s1010.config "$GITHUB_WORKSPACE/configs.build/RT-S1010.config"
 else
-    echo "ВНИМАНИЕ: Шаблон S1010 не найден автоматически! Список доступных плат Ralink:"
-    ls -la "$SRC_DIR/configs/boards/Ralink/" || true
+    echo "ОШИБКА: Шаблон S1010 не найден! Проверьте список файлов выше."
+    exit 1
 fi
 
 # 2. Скачиваем пакет zerotier из Padavan-KVR
@@ -38,7 +37,7 @@ git sparse-checkout set trunk/user/zerotier
 
 cp -rf /tmp/padavan-kvr/trunk/user/zerotier "$SRC_DIR/user/"
 
-# 3. Регистрируем ZeroTier в user/Makefile и актуальном config.in
+# 3. Регистрируем ZeroTier в user/Makefile и config.in
 if ! grep -q "CONFIG_FIRMWARE_INCLUDE_ZEROTIER" "$SRC_DIR/user/Makefile"; then
     echo "" >> "$SRC_DIR/user/Makefile"
     echo 'dir_$(CONFIG_FIRMWARE_INCLUDE_ZEROTIER) += zerotier' >> "$SRC_DIR/user/Makefile"
@@ -46,12 +45,11 @@ fi
 
 CONF_IN=$(find "$SRC_DIR" -name "config.in" | head -n 1)
 if [ -n "$CONF_IN" ] && ! grep -q "CONFIG_FIRMWARE_INCLUDE_ZEROTIER" "$CONF_IN"; then
-    echo "Регистрируем ZeroTier в $CONF_IN"
     sed -i '/endmenu/i bool "Include ZeroTier One VPN" CONFIG_FIRMWARE_INCLUDE_ZEROTIER' "$CONF_IN"
 fi
 
-# 4. Включаем TUN, SWAP и ZRAM (LZO) во всех конфигах ядра для MT7620 / S1010
-for KCONF in "$SRC_DIR"/configs/boards/Ralink/*/kernel-3.4.x.config "$SRC_DIR"/configs/kernel/*7620*.config; do
+# 4. Включаем TUN, SWAP и ZRAM (LZO) в конфигах ядра Sercomm / MT7620
+for KCONF in "$SRC_DIR"/configs/boards/SERCOMM/*/kernel-3.4.x.config "$SRC_DIR"/configs/boards/Ralink/*/kernel-3.4.x.config; do
     if [ -f "$KCONF" ]; then
         for OPT in CONFIG_TUN CONFIG_SWAP CONFIG_ZRAM CONFIG_ZSMALLOC CONFIG_CRYPTO_LZO; do
             sed -i "s/# $OPT is not set/$OPT=y/g" "$KCONF"
