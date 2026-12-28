@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-echo "=== [pre-build] Подготовка S1010: ZeroTier + Privoxy + ByeDPI + ZRAM + TUN ==="
+echo "=== [pre-build] Подготовка S1010: ZeroTier + AmneziaWG + Privoxy + ByeDPI + ZRAM + TUN ==="
 
 SRC_DIR=$(find "$GITHUB_WORKSPACE" -maxdepth 2 -type d -name "trunk" | head -n 1)
 
@@ -42,14 +42,14 @@ if [ -n "$CONF_IN" ] && ! grep -q "CONFIG_FIRMWARE_INCLUDE_ZEROTIER" "$CONF_IN";
     sed -i '/endmenu/i bool "Include ZeroTier One VPN" CONFIG_FIRMWARE_INCLUDE_ZEROTIER' "$CONF_IN"
 fi
 
-# 3. Оптимизация ядра: TUN (для ZeroTier), SWAP + ZRAM (LZO) и FQ_CODEL (для мобильного канала)
-for KCONF in "$SRC_DIR"/configs/boards/SERCOMM/*/kernel-3.4.x.config "$SRC_DIR"/configs/boards/Ralink/*/kernel-3.4.x.config; do
-    if [ -f "$KCONF" ]; then
-        for OPT in CONFIG_TUN CONFIG_SWAP CONFIG_ZRAM CONFIG_ZSMALLOC CONFIG_CRYPTO_LZO CONFIG_NET_SCH_FQ_CODEL; do
-            sed -i "s/# $OPT is not set/$OPT=y/g" "$KCONF"
-            grep -q "$OPT=y" "$KCONF" || echo "$OPT=y" >> "$KCONF"
-        done
-    fi
+# 3. Гарантированное вшивание TUN=y (для ZeroTier), ZRAM (LZO) и FQ_CODEL во все конфиги ядра boards
+find "$SRC_DIR/configs/boards" -name "kernel-3.4.x.config" | while read -r KCONF; do
+    echo "Патчим конфиг ядра: $KCONF"
+    for OPT in CONFIG_TUN CONFIG_SWAP CONFIG_ZRAM CONFIG_ZSMALLOC CONFIG_CRYPTO_LZO CONFIG_NET_SCH_FQ_CODEL; do
+        sed -i "s/^# ${OPT} is not set/${OPT}=y/g" "$KCONF"
+        sed -i "s/^${OPT}=m/${OPT}=y/g" "$KCONF"
+        grep -q "^${OPT}=y" "$KCONF" || echo "${OPT}=y" >> "$KCONF"
+    done
 done
 
 echo "=== [pre-build] Подготовка успешно завершена ==="
