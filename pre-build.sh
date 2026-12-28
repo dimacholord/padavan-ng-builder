@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-echo "=== [pre-build] Подготовка S1010: ZeroTier + AmneziaWG + Privoxy + ByeDPI + ZRAM + TUN ==="
+echo "=== [pre-build] Подготовка S1010: ZeroTier + AmneziaWG + OpenVPN + Privoxy + DoH + ZRAM + TUN ==="
 
 SRC_DIR=$(find "$GITHUB_WORKSPACE" -maxdepth 2 -type d -name "trunk" | head -n 1)
 
@@ -37,12 +37,14 @@ if ! grep -q "CONFIG_FIRMWARE_INCLUDE_ZEROTIER" "$SRC_DIR/user/Makefile"; then
     echo 'dir_$(CONFIG_FIRMWARE_INCLUDE_ZEROTIER) += zerotier' >> "$SRC_DIR/user/Makefile"
 fi
 
-CONF_IN=$(find "$SRC_DIR" -name "config.in" | head -n 1)
-if [ -n "$CONF_IN" ] && ! grep -q "CONFIG_FIRMWARE_INCLUDE_ZEROTIER" "$CONF_IN"; then
-    sed -i '/endmenu/i bool "Include ZeroTier One VPN" CONFIG_FIRMWARE_INCLUDE_ZEROTIER' "$CONF_IN"
-fi
+# Прописываем опцию во все найденные config.in, чтобы конфигуратор не вырезал ZEROTIER=y
+find "$SRC_DIR" -maxdepth 3 -name "config.in" | while read -r CONF_IN; do
+    if ! grep -q "CONFIG_FIRMWARE_INCLUDE_ZEROTIER" "$CONF_IN"; then
+        sed -i '/endmenu/i bool "Include ZeroTier One VPN" CONFIG_FIRMWARE_INCLUDE_ZEROTIER' "$CONF_IN"
+    fi
+done
 
-# 3. Гарантированное вшивание TUN=y (для ZeroTier), ZRAM (LZO) и FQ_CODEL во все конфиги ядра boards
+# 3. Гарантированное вшивание TUN=y (для ZeroTier/OpenVPN), ZRAM (LZO) и FQ_CODEL в ядро
 find "$SRC_DIR/configs/boards" -name "kernel-3.4.x.config" | while read -r KCONF; do
     echo "Патчим конфиг ядра: $KCONF"
     for OPT in CONFIG_TUN CONFIG_SWAP CONFIG_ZRAM CONFIG_ZSMALLOC CONFIG_CRYPTO_LZO CONFIG_NET_SCH_FQ_CODEL; do
